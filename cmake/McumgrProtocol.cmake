@@ -2,9 +2,17 @@ include_guard(GLOBAL)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-# Generate MCUmgr IDs and typed CBOR payload code from one YAML manifest.
-# Usage: mcumgr_generate(path/to/protocol.yml)
+# Generate MCUmgr IDs, typed CBOR payload code, and protocol documentation.
+# Usage: mcumgr_generate(<manifest> [DOCS_OUTPUT_FILE <file>])
+# DOCS_OUTPUT_FILE selects one documentation output; .md or .adoc determines
+# its format. Relative paths are resolved from the source directory. If omitted,
+# both formats are written to ${CMAKE_CURRENT_BINARY_DIR}/generated/docs/.
 function(mcumgr_generate manifest)
+  cmake_parse_arguments(ARG "" "DOCS_OUTPUT_FILE" "" ${ARGN})
+  if(ARG_UNPARSED_ARGUMENTS OR ARG_KEYWORDS_MISSING_VALUES)
+    message(FATAL_ERROR "mcumgr_generate: invalid arguments: ${ARG_UNPARSED_ARGUMENTS} ${ARG_KEYWORDS_MISSING_VALUES}")
+  endif()
+
   get_filename_component(_manifest "${manifest}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
   get_filename_component(_manifest_name "${manifest}" NAME_WE)
   string(SHA256 _manifest_hash "${_manifest}")
@@ -13,10 +21,20 @@ function(mcumgr_generate manifest)
 
   set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/include")
   set(_ids_header "${_include_dir}/${_manifest_name}_ids.h")
+  if(ARG_DOCS_OUTPUT_FILE)
+    get_filename_component(_docs_output "${ARG_DOCS_OUTPUT_FILE}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    get_filename_component(_docs_dir "${_docs_output}" DIRECTORY)
+    set(_docs_outputs "${_docs_output}")
+  else()
+    set(_docs_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/docs")
+    set(_docs_outputs
+      "${_docs_dir}/${_manifest_name}.md"
+      "${_docs_dir}/${_manifest_name}.adoc")
+  endif()
   set(_metadata_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/mcumgr/${_manifest_key}")
   set(_types_file "${_metadata_dir}/entry_types.txt")
   set(_schema_file "${_metadata_dir}/schema_path.txt")
-  file(MAKE_DIRECTORY "${_include_dir}" "${_metadata_dir}")
+  file(MAKE_DIRECTORY "${_include_dir}" "${_metadata_dir}" "${_docs_dir}")
 
   execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/mcumgr_gen.py"
@@ -28,6 +46,18 @@ function(mcumgr_generate manifest)
   if(NOT _result EQUAL 0)
     message(FATAL_ERROR "MCUmgr protocol generation failed:\n${_stdout}${_stderr}")
   endif()
+
+  foreach(_docs_output IN LISTS _docs_outputs)
+    execute_process(
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/mcumgr_gen.py"
+              "${_manifest}" --output "${_docs_output}"
+      RESULT_VARIABLE _docs_result
+      OUTPUT_VARIABLE _docs_stdout
+      ERROR_VARIABLE _docs_stderr)
+    if(NOT _docs_result EQUAL 0)
+      message(FATAL_ERROR "MCUmgr documentation generation failed for ${_docs_output}:\n${_docs_stdout}${_docs_stderr}")
+    endif()
+  endforeach()
 
   file(STRINGS "${_types_file}" _entry_types)
   file(READ "${_schema_file}" _schema)

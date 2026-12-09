@@ -56,14 +56,28 @@ Once Zephyr has found the module, call the generator from the app's `CMakeLists.
 mcumgr_generate(protocol/protocol.yml)
 ```
 
-The single manifest argument drives generation of the MCUmgr ID header and the typed payload structs plus Zcbor encoders/decoders. CDDL entry types are collected from each command's `request` and `response` fields, so they don't need to be repeated in CMake.
+The single manifest argument drives generation of the MCUmgr ID header, typed payload structs plus Zcbor encoders/decoders, and Markdown/AsciiDoc protocol references. By default, both documentation formats are written under `${CMAKE_CURRENT_BINARY_DIR}/generated/docs/`. To generate one format at a specific path, pass `DOCS_OUTPUT_FILE`; its extension (`.md` or `.adoc`) selects the format:
+
+```cmake
+mcumgr_generate(protocol/protocol.yml DOCS_OUTPUT_FILE "docs/protocol.adoc")
+```
+
+Relative `DOCS_OUTPUT_FILE` paths are resolved from the application source directory. CDDL entry types are collected from each command's `request` and `response` fields, so they don't need to be repeated in CMake.
 
 Standalone generation:
 
 ```sh
 python scripts/mcumgr_gen.py examples/basic/protocol/protocol.yml \
   --output /tmp/protocol_ids.h
+
+python scripts/mcumgr_gen.py examples/basic/protocol/protocol.yml \
+  --output docs/protocol.md
+
+python scripts/mcumgr_gen.py examples/basic/protocol/protocol.yml \
+  --output docs/protocol.adoc
 ```
+
+The documentation exports list protocol groups, command IDs, and SMP operations, then include the full CDDL definition for every request and response. This makes the CBOR field keys and their types visible in the generated reference.
 
 ## Example
 
