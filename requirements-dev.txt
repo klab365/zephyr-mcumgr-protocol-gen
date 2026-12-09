@@ -1,0 +1,8 @@
+-r requirements.txt
+-r examples/_deps/zephyr/scripts/requirements-base.txt
+
+# SMP serial client and flashing support for hardware-in-the-loop tests.
+smpclient[serial]>=7.5,<8
+zcbor==0.9.3
+pyocd>=0.36,<1
+klab-pytest-toolkit-embedded>=1.5,<2

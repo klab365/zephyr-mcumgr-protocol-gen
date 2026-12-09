@@ -1,0 +1,9 @@
+__pycache__
+.env
+
+# zephyr releated stuff
+build
+examples/basic/build-native/
+_deps
+.west
+.cache

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  zephyr:
+    name: Zephyr ${{ matrix.zephyr-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - zephyr-version: v3.7.0
+            zephyr-sdk-version: 0.17.4
+          - zephyr-version: v4.5.0
+            zephyr-sdk-version: 1.0.1
+    env:
+      ZEPHYR_VERSION: ${{ matrix.zephyr-version }}
+      MISE_ZEPHYR_SDK_VERSION: ${{ matrix.zephyr-sdk-version }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Zephyr version
+        run: 'sed -i "s/^      revision: .*/      revision: ${ZEPHYR_VERSION}/" examples/basic/west.yml'
+
+      - name: Install Zephyr host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes device-tree-compiler gperf
+
+      - uses: jdx/mise-action@v2
+        with:
+          install: true
+
+      - name: Build BBC micro:bit v2 firmware (no flash)
+        run: mise run build
+
+      - name: Build and test MCUmgr on native_sim
+        run: mise run test-native-sim
+        
+      - name: Run unit tests
+        run: mise run test
+
+  tests:
+    if: always()
+    needs: zephyr
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all Zephyr matrix builds to pass
+        env:
+          MATRIX_RESULT: ${{ needs.zephyr.result }}
+        run: test "$MATRIX_RESULT" = success

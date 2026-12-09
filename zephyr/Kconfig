@@ -1,0 +1,6 @@
+menuconfig MCUMGR_PROTOCOL_GEN
+	bool "YAML-driven MCUmgr protocol definitions"
+	help
+	  Enables helper support for generating MCUmgr group and command IDs
+	  from a YAML manifest. Applications must call
+	  zephyr_mcumgr_generate_ids() from CMake.

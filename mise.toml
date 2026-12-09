@@ -1,0 +1,90 @@
+[settings]
+# false = always use precompiled binaries
+# true  = always compile from source with python-build
+# (omit entirely = use precompiled if available, else compile)
+python.compile = false
+
+[plugins]
+zephyr-sdk = "https://github.com/klab365/mise-zephyr-sdk.git"
+
+[env]
+ZEPHYR_SDK_TOOLCHAINS = "arm-zephyr-eabi x86_64-zephyr-elf" # space seperated list of toolchains to install
+ZEPHYR_SDK_SKIP_HOSTTOOLS = "1" # skip host tools, not needed for this repo
+_.file = ".env"
+_.python.venv = {path = '.venv', create = true}
+
+[tools]
+python = "3.13"
+zephyr-sdk = "1.0.1"
+uv = "0.11.6"
+cmake = "3.28.3"
+ninja = "1.11.1"
+
+[hooks]
+postinstall = [
+  { task = "setup" },
+  { task = "west-update" }
+]
+
+[tasks.setup]
+description = "Install the generator runtime and West bootstrap tool"
+run = "uv pip install -r requirements.txt west"
+
+[tasks.west-init]
+description = "Initialize the example West workspace (dependencies live in examples/_deps)"
+depends = ["setup"]
+dir = "examples"
+run = '''
+if [ ! -d .west ]; then
+  python -m west init -l basic
+else
+  echo "West workspace already initialized in examples/"
+fi
+'''
+
+[tasks.west-update]
+description = "Fetch Zephyr and its modules into examples/_deps"
+depends = ["west-init"]
+dir = "examples"
+run = '''
+python -m west -q update
+uv pip install -r ../requirements-dev.txt
+'''
+
+[tasks.generate]
+description = "Generate MCUmgr IDs and CDDL codecs without compiling firmware"
+dir = "examples"
+run = "python -m west build -b bbc_microbit_v2 basic -d basic/build -p auto --cmake-only"
+
+[tasks.test]
+description = "Run unit tests; hardware and native_sim tests stay opt-in"
+run = "python -m pytest -s -v tests"
+
+[tasks.test-hil]
+description = "Build, flash, and test MCUmgr over UART on the connected micro:bit v2"
+run = "MCUMGR_HIL=1 python -m pytest -s -v tests/test_mcumgr_hil.py"
+
+[tasks.build]
+description = "Build the UART MCUmgr example for the BBC micro:bit v2"
+dir = "examples"
+run = "python -m west build -b bbc_microbit_v2 basic -d basic/build -p auto"
+
+[tasks.build-native-sim]
+description = "Build the MCUmgr UART example for native_sim (Linux host)"
+dir = "examples"
+run = "python -m west build -b native_sim/native/64 basic -d basic/build-native -p auto"
+
+[tasks.test-native-sim]
+description = "Run MCUmgr UART read/write against native_sim without hardware"
+depends = ["build-native-sim"]
+run = "MCUMGR_NATIVE_SIM=1 python -m pytest -s -v tests/test_mcumgr_native_sim.py"
+
+[tasks.flash]
+description = "Flash the example to the connected BBC micro:bit v2"
+depends = ["build"]
+dir = "examples"
+run = "python -m west flash -d basic/build"
+
+[tasks.clean]
+description = "Remove the example build output"
+run = "rm -rf examples/basic/build examples/basic/build-native"
