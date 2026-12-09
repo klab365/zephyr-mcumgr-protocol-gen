@@ -1,0 +1,16 @@
+schema: protocol.cddl
+
+groups:
+  device_info:
+    id: 66
+    commands:
+      read:
+        id: 0
+        op: read
+        request: device_info_request
+        response: device_info_response
+      configure:
+        id: 1
+        op: write
+        request: configure_request
+        response: configure_response

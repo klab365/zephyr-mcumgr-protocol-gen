@@ -1,0 +1,4 @@
+name: zephyr_mcumgr_protocol_gen
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig

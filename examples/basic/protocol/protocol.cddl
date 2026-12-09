@@ -1,0 +1,13 @@
+device_info_request = {}
+device_info_response = {
+  "firmware" => tstr,
+  "uptime_seconds" => uint,
+  "enabled" => bool
+}
+configure_request = {
+  "enabled" => bool
+}
+configure_response = {
+  "success" => bool,
+  "enabled" => bool
+}
