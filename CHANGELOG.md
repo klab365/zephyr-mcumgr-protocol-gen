@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/klab365/zephyr-mcumgr-protocol-gen/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+
+### Features
+
+* export detailed MCUmgr protocol docs ([#4](https://github.com/klab365/zephyr-mcumgr-protocol-gen/issues/4)) ([1b98d76](https://github.com/klab365/zephyr-mcumgr-protocol-gen/commit/1b98d760319e47286e77e16bc4ee2cd854c1cf40))
+
 ## [0.2.0](https://github.com/klab365/zephyr-mcumgr-protocol-gen/compare/v0.1.0...v0.2.0) (2026-12-09)
 
 
