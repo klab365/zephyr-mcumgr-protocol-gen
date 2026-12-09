@@ -15,11 +15,27 @@ class GeneratorTests(unittest.TestCase):
         data, _ = gen.load_manifest(manifest)
         header = gen.generate(data)
         self.assertIn("#define MCUMGR_GROUP_DEVICE_INFO_ID 66U", header)
-        self.assertIn("#define MCUMGR_DEVICE_INFO_CONFIGURE_OP 1U", header)
+        self.assertIn("#define MCUMGR_DEVICE_INFO_CONFIGURE_OP 2U", header)
         self.assertEqual(
             gen.entry_types(data),
             ["device_info_request", "device_info_response", "configure_request", "configure_response"],
         )
+
+    def test_smp_request_opcode_values(self):
+        self.assertEqual(gen.OPERATIONS, {"read": 0, "write": 2})
+
+    def test_write_read_is_not_an_smp_request_opcode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "schema.cddl").write_text("request = {}\nresponse = {}\n", encoding="utf-8")
+            (root / "manifest.yml").write_text(
+                "schema: schema.cddl\ngroups:\n  g:\n    id: 1\n    commands:\n"
+                "      c:\n        id: 0\n        op: write_read\n"
+                "        request: request\n        response: response\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "op must be one of read, write"):
+                gen.load_manifest(root / "manifest.yml")
 
     def test_unknown_cddl_rule_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
