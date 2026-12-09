@@ -44,7 +44,7 @@ manifest:
   projects:
     - name: zephyr-mcumgr-protocol-gen
       remote: klab365
-      revision: main # Prefer a release tag for reproducible builds.
+      revision: v0.2.0 # Pin the module independently from the Zephyr revision.
       path: modules/zephyr-mcumgr-protocol-gen
 ```
 
