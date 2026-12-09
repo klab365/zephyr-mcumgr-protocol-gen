@@ -27,7 +27,16 @@ The argument is relative to the application's source directory. During CMake con
 1. Validates the YAML manifest and referenced CDDL rules.
 2. Generates a header containing MCUmgr group IDs, command IDs, and operation values.
 3. Calls Zcbor to generate payload types plus CDDL encoders and decoders.
-4. Adds generated sources and include directories to the `app` target.
+4. Generates Markdown and AsciiDoc protocol references.
+5. Adds generated sources and include directories to the `app` target.
+
+By default, both documentation files are written to `${CMAKE_CURRENT_BINARY_DIR}/generated/docs/` using the manifest basename (`protocol.md` and `protocol.adoc`). To generate only one format at a specific path, use `DOCS_OUTPUT_FILE`; the `.md` or `.adoc` suffix selects the format:
+
+```cmake
+mcumgr_generate(protocol/protocol.yml DOCS_OUTPUT_FILE "docs/protocol.adoc")
+```
+
+Relative `DOCS_OUTPUT_FILE` paths are resolved from the application source directory. The exports summarize protocol groups, command IDs, and SMP operations, and include the full CDDL definition for every request and response. This exposes the CBOR field keys and their types directly in the reference.
 
 Generated artifacts are under the app's build directory; do not edit or commit them. With this repository's example, run `mise run generate` to perform CMake configuration and generation without compiling the firmware. `zcbor` must be installed and available on `PATH`; the Python generator requires PyYAML.
 

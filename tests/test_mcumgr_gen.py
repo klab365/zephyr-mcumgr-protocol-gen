@@ -21,6 +21,26 @@ class GeneratorTests(unittest.TestCase):
             ["device_info_request", "device_info_response", "configure_request", "configure_response"],
         )
 
+    def test_output_format_is_inferred_from_extension(self):
+        self.assertEqual(gen.output_format(Path("protocol.h")), "ids")
+        self.assertEqual(gen.output_format(Path("protocol.md")), "markdown")
+        self.assertEqual(gen.output_format(Path("protocol.adoc")), "asciidoc")
+        with self.assertRaisesRegex(ValueError, "unsupported output extension"):
+            gen.output_format(Path("protocol.txt"))
+
+    def test_documentation_exports(self):
+        manifest = SCRIPT.parents[1] / "examples/basic/protocol/protocol.yml"
+        data, cddl_rules = gen.load_manifest(manifest)
+        markdown = gen.generate_docs(data, "markdown", cddl_rules)
+        asciidoc = gen.generate_docs(data, "asciidoc", cddl_rules)
+        self.assertIn("# MCUmgr Protocol Reference", markdown)
+        self.assertIn("| `configure` | 1 | `write` (2)", markdown)
+        self.assertIn('"uptime_seconds" => uint', markdown)
+        self.assertIn('"enabled" => bool', asciidoc)
+        self.assertIn("= MCUmgr Protocol Reference", asciidoc)
+        self.assertIn("|===", asciidoc)
+        self.assertIn("| `configure`", asciidoc)
+
     def test_smp_request_opcode_values(self):
         self.assertEqual(gen.OPERATIONS, {"read": 0, "write": 2})
 

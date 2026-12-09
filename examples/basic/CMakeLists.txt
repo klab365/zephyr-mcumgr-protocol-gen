@@ -4,5 +4,8 @@ list(APPEND ZEPHYR_EXTRA_MODULES "${CMAKE_CURRENT_LIST_DIR}/../..")
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(mcumgr_protocol_basic C)
 
-mcumgr_generate(protocol/protocol.yml)
+mcumgr_generate(
+  protocol/protocol.yml
+  DOCS_OUTPUT_FILE "docs/protocol.adoc"
+)
 target_sources(app PRIVATE src/main.c src/device_info.c)
