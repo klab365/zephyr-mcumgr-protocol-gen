@@ -4,7 +4,7 @@ A Zephyr module and small code generator for declaring custom MCUmgr/SMP protoco
 
 ## Current scope
 
-The generator validates a manifest and its CDDL rule references, then emits a C header containing group IDs, command IDs, and SMP operation values. The example registers a real custom MCUmgr group with read and write handlers; payload CBOR encoding/decoding is handwritten for now (CDDL codec generation is not implemented). Supported operations are `read` (0), `write` (1), and `write_read` (2).
+The generator validates a manifest and its CDDL rule references, then emits a C header containing group IDs, command IDs, and SMP request opcodes (`read` = 0, `write` = 2). During Zephyr CMake configuration, Zcbor generates typed payload structs and CBOR encoders/decoders from the CDDL schema. The example implements and registers custom MCUmgr read and write handlers; command business logic is application code. SMP has no separate `write_read` request opcode.
 
 ## Manifest
 
@@ -26,7 +26,31 @@ Every command has an 8-bit command ID and names request/response rules present i
 
 ## Use in a Zephyr application
 
-Add this repository as a west project or point `ZEPHYR_EXTRA_MODULES` at its checkout. Install the Python dependency (`python -m pip install -r requirements.txt`), then in the app's `CMakeLists.txt`:
+This repository is already structured as a Zephyr module (`zephyr/module.yml`). To use it from an application, make the repository available in the West workspace **or** point `ZEPHYR_EXTRA_MODULES` at its checkout; these are alternative ways to expose the module to Zephyr.
+
+In this repository's example, the app and module are in the same checkout, so `examples/basic/CMakeLists.txt` adds the repository root directly:
+
+```cmake
+list(APPEND ZEPHYR_EXTRA_MODULES "${CMAKE_CURRENT_LIST_DIR}/../..")
+```
+
+For a separate application, you can instead add this repository as a project in the application's `west.yml` and run `west update`:
+
+```yaml
+manifest:
+  remotes:
+    - name: klab365
+      url-base: https://github.com/klab365
+  projects:
+    - name: zephyr-mcumgr-protocol-gen
+      remote: klab365
+      revision: v0.2.0 # Pin the module independently from the Zephyr revision.
+      path: modules/zephyr-mcumgr-protocol-gen
+```
+
+Alternatively, set `ZEPHYR_EXTRA_MODULES` to the module checkout before `find_package(Zephyr ...)` in the app's `CMakeLists.txt`.
+
+Once Zephyr has found the module, call the generator from the app's `CMakeLists.txt`:
 
 ```cmake
 mcumgr_generate(protocol/protocol.yml)
