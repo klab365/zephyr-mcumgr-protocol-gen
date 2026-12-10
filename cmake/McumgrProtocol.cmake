@@ -8,6 +8,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # its format. Relative paths are resolved from the source directory. If omitted,
 # both formats are written to ${CMAKE_CURRENT_BINARY_DIR}/generated/docs/.
 function(mcumgr_generate manifest)
+  set(_generator_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/mcumgr_gen.py")
   cmake_parse_arguments(ARG "" "DOCS_OUTPUT_FILE" "" ${ARGN})
   if(ARG_UNPARSED_ARGUMENTS OR ARG_KEYWORDS_MISSING_VALUES)
     message(FATAL_ERROR "mcumgr_generate: invalid arguments: ${ARG_UNPARSED_ARGUMENTS} ${ARG_KEYWORDS_MISSING_VALUES}")
@@ -37,7 +38,7 @@ function(mcumgr_generate manifest)
   file(MAKE_DIRECTORY "${_include_dir}" "${_metadata_dir}" "${_docs_dir}")
 
   execute_process(
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/mcumgr_gen.py"
+    COMMAND "${Python3_EXECUTABLE}" "${_generator_script}"
             "${_manifest}" --output "${_ids_header}"
             --types-output "${_types_file}" --schema-output "${_schema_file}"
     RESULT_VARIABLE _result
@@ -49,7 +50,7 @@ function(mcumgr_generate manifest)
 
   foreach(_docs_output IN LISTS _docs_outputs)
     execute_process(
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../scripts/mcumgr_gen.py"
+      COMMAND "${Python3_EXECUTABLE}" "${_generator_script}"
               "${_manifest}" --output "${_docs_output}"
       RESULT_VARIABLE _docs_result
       OUTPUT_VARIABLE _docs_stdout
@@ -62,7 +63,8 @@ function(mcumgr_generate manifest)
   file(STRINGS "${_types_file}" _entry_types)
   file(READ "${_schema_file}" _schema)
   string(STRIP "${_schema}" _schema)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_manifest}" "${_schema}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${_manifest}" "${_schema}" "${_generator_script}")
   find_program(_zcbor_executable zcbor REQUIRED)
 
   set(_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/${_manifest_key}")
