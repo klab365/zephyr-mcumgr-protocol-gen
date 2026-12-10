@@ -41,6 +41,65 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn("|===", asciidoc)
         self.assertIn("| `configure`", asciidoc)
 
+    def test_unknown_manifest_fields_are_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "schema.cddl").write_text("request = {}\nresponse = {}\n", encoding="utf-8")
+            (root / "manifest.yml").write_text(
+                "schema: schema.cddl\ngroups:\n  g:\n    id: 1\n    surprise: true\n    commands:\n"
+                "      c:\n        id: 0\n        op: read\n        request: request\n        response: response\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "group g: unknown field.*surprise"):
+                gen.load_manifest(root / "manifest.yml")
+
+    def test_duplicate_yaml_keys_are_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "manifest.yml"
+            manifest.write_text("schema: a.cddl\nschema: b.cddl\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate key 'schema'"):
+                gen.load_manifest(manifest)
+
+    def test_case_colliding_command_names_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "schema.cddl").write_text("request = {}\nresponse = {}\n", encoding="utf-8")
+            (root / "manifest.yml").write_text(
+                "schema: schema.cddl\ngroups:\n  g:\n    id: 1\n    commands:\n"
+                "      read:\n        id: 0\n        op: read\n        request: request\n        response: response\n"
+                "      READ:\n        id: 1\n        op: read\n        request: request\n        response: response\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "generate the same C macro prefix"):
+                gen.load_manifest(root / "manifest.yml")
+
+    def test_duplicate_cddl_rules_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "schema.cddl").write_text(
+                "request = {}\nrequest = uint\nresponse = {}\n", encoding="utf-8"
+            )
+            (root / "manifest.yml").write_text(
+                "schema: schema.cddl\ngroups:\n  g:\n    id: 1\n    commands:\n"
+                "      c:\n        id: 0\n        op: read\n        request: request\n        response: response\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate CDDL rule 'request'"):
+                gen.load_manifest(root / "manifest.yml")
+
+    def test_unhashable_operation_has_validation_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "schema.cddl").write_text("request = {}\nresponse = {}\n", encoding="utf-8")
+            (root / "manifest.yml").write_text(
+                "schema: schema.cddl\ngroups:\n  g:\n    id: 1\n    commands:\n"
+                "      c:\n        id: 0\n        op: [read]\n        request: request\n        response: response\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "commands.c.op must be one of read, write"):
+                gen.load_manifest(root / "manifest.yml")
+
     def test_smp_request_opcode_values(self):
         self.assertEqual(gen.OPERATIONS, {"read": 0, "write": 2})
 
