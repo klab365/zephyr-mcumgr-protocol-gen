@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/klab365/zephyr-mcumgr-protocol-gen/compare/v0.3.0...v0.3.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* avoid generated ID header guard collisions ([#7](https://github.com/klab365/zephyr-mcumgr-protocol-gen/issues/7)) ([aa977ba](https://github.com/klab365/zephyr-mcumgr-protocol-gen/commit/aa977bab2bf9525104654801c4a19a32720a99f1))
+
 ## [0.3.0](https://github.com/klab365/zephyr-mcumgr-protocol-gen/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 
