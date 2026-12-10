@@ -21,6 +21,18 @@ class GeneratorTests(unittest.TestCase):
             ["device_info_request", "device_info_response", "configure_request", "configure_response"],
         )
 
+    def test_header_guards_are_derived_from_output_filename(self):
+        manifest = SCRIPT.parents[1] / "examples/basic/protocol/protocol.yml"
+        data, _ = gen.load_manifest(manifest)
+        first_guard = gen.header_guard(Path("device_info_ids.h"))
+        second_guard = gen.header_guard(Path("diagnostics_ids.h"))
+        self.assertEqual(first_guard, "MCUMGR_DEVICE_INFO_IDS_H")
+        first_header = gen.generate(data, first_guard)
+        second_header = gen.generate(data, second_guard)
+        self.assertIn(f"#ifndef {first_guard}", first_header)
+        self.assertIn(f"#ifndef {second_guard}", second_header)
+        self.assertNotEqual(first_guard, second_guard)
+
     def test_output_format_is_inferred_from_extension(self):
         self.assertEqual(gen.output_format(Path("protocol.h")), "ids")
         self.assertEqual(gen.output_format(Path("protocol.md")), "markdown")
