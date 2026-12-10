@@ -18,64 +18,121 @@ IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 OPERATIONS = {"read": 0, "write": 2}
 
 
-def load_manifest(path: Path) -> tuple[dict, set[str]]:
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Safe YAML loader that rejects duplicate mapping keys instead of overwriting them."""
+
+
+def _construct_unique_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode, deep: bool = False) -> dict:
+    loader.flatten_mapping(node)
+    result = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            duplicate = key in result
+        except TypeError as exc:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping", node.start_mark,
+                "found an unhashable mapping key", key_node.start_mark,
+            ) from exc
+        if duplicate:
+            raise yaml.constructor.ConstructorError(
+                "while constructing a mapping", node.start_mark,
+                f"duplicate key {key!r}", key_node.start_mark,
+            )
+        result[key] = loader.construct_object(value_node, deep=deep)
+    return result
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
+def load_manifest(path: Path) -> tuple[dict, dict[str, str]]:
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
-        raise ValueError(f"cannot read manifest {path}: {exc}") from exc
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise ValueError(f"manifest {path}: {exc}") from exc
     if not isinstance(data, dict):
-        raise ValueError("manifest root must be a mapping")
+        raise ValueError(f"{path}: root must be a mapping")
+    _only_keys(data, {"schema", "groups"}, str(path))
 
     schema = data.get("schema")
-    if not isinstance(schema, str) or not schema:
-        raise ValueError("'schema' must name a CDDL file")
-    schema_path = path.parent / schema
+    if not isinstance(schema, str) or not schema.strip():
+        raise ValueError(f"{path}: 'schema' must be a non-empty CDDL file path")
+    schema_path = path.parent / schema.strip()
     try:
         cddl = schema_path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise ValueError(f"cannot read CDDL schema {schema_path}: {exc}") from exc
     rule_matches = list(re.finditer(r"(?m)^\s*([A-Za-z][A-Za-z0-9_-]*)\s*=", cddl))
-    rules = {
-        match.group(1): cddl[match.start():rule_matches[index + 1].start() if index + 1 < len(rule_matches) else len(cddl)].strip()
-        for index, match in enumerate(rule_matches)
-    }
+    rules = {}
+    for index, match in enumerate(rule_matches):
+        rule_name = match.group(1)
+        if rule_name in rules:
+            raise ValueError(f"{schema_path}: duplicate CDDL rule {rule_name!r}")
+        end = rule_matches[index + 1].start() if index + 1 < len(rule_matches) else len(cddl)
+        rules[rule_name] = cddl[match.start():end].strip()
 
     groups = data.get("groups")
     if not isinstance(groups, dict) or not groups:
-        raise ValueError("'groups' must be a non-empty mapping")
+        raise ValueError(f"{path}: 'groups' must be a non-empty mapping")
     group_ids: set[int] = set()
-    command_ids: set[tuple[int, int]] = set()
+    group_macros: dict[str, str] = {}
     for group_name, group in groups.items():
         _identifier(group_name, "group")
+        macro_group = group_name.upper()
+        if macro_group in group_macros:
+            raise ValueError(
+                f"group names {group_macros[macro_group]!r} and {group_name!r} generate the same C macro prefix"
+            )
+        group_macros[macro_group] = group_name
         if not isinstance(group, dict):
             raise ValueError(f"group {group_name!r} must be a mapping")
-        gid = _number(group.get("id"), f"group {group_name}.id", 0, 0xFFFF)
+        _only_keys(group, {"id", "commands"}, f"group {group_name}")
+        gid = _number(group.get("id"), f"groups.{group_name}.id", 0, 0xFFFF)
         if gid in group_ids:
-            raise ValueError(f"duplicate group id {gid}")
+            raise ValueError(f"groups.{group_name}.id: duplicate group id {gid}")
         group_ids.add(gid)
         commands = group.get("commands")
         if not isinstance(commands, dict) or not commands:
-            raise ValueError(f"group {group_name!r} must define commands")
-        names: set[str] = set()
+            raise ValueError(f"groups.{group_name}.commands must be a non-empty mapping")
+        command_ids_in_group: set[int] = set()
+        command_macros: dict[str, str] = {}
         for name, command in commands.items():
             _identifier(name, "command")
-            if name in names:
-                raise ValueError(f"duplicate command name {name!r} in {group_name}")
-            names.add(name)
+            macro_name = name.upper()
+            if macro_name in command_macros:
+                raise ValueError(
+                    f"commands {command_macros[macro_name]!r} and {name!r} in group {group_name!r} "
+                    "generate the same C macro prefix"
+                )
+            command_macros[macro_name] = name
             if not isinstance(command, dict):
                 raise ValueError(f"command {group_name}.{name} must be a mapping")
-            cid = _number(command.get("id"), f"{group_name}.{name}.id", 0, 0xFF)
-            if (gid, cid) in command_ids:
-                raise ValueError(f"duplicate command id {cid} in group {group_name}")
-            command_ids.add((gid, cid))
+            _only_keys(command, {"id", "op", "request", "response"}, f"command {group_name}.{name}")
+            cid = _number(command.get("id"), f"groups.{group_name}.commands.{name}.id", 0, 0xFF)
+            if cid in command_ids_in_group:
+                raise ValueError(f"groups.{group_name}.commands.{name}.id: duplicate command id {cid}")
+            command_ids_in_group.add(cid)
             op = command.get("op")
-            if op not in OPERATIONS:
-                raise ValueError(f"{group_name}.{name}.op must be one of {', '.join(OPERATIONS)}")
+            if not isinstance(op, str) or op not in OPERATIONS:
+                raise ValueError(
+                    f"groups.{group_name}.commands.{name}.op must be one of {', '.join(OPERATIONS)}; got {op!r}"
+                )
             for direction in ("request", "response"):
                 rule = command.get(direction)
+                field_path = f"groups.{group_name}.commands.{name}.{direction}"
                 if not isinstance(rule, str) or rule not in rules:
-                    raise ValueError(f"{group_name}.{name}.{direction} references unknown CDDL rule {rule!r}")
+                    raise ValueError(f"{field_path} references unknown CDDL rule {rule!r}")
     return data, rules
+
+
+def _only_keys(mapping: dict, allowed: set[str], context: str) -> None:
+    unknown = [key for key in mapping if key not in allowed]
+    if unknown:
+        rendered = ", ".join(repr(key) for key in unknown)
+        raise ValueError(f"{context}: unknown field(s): {rendered}; allowed: {', '.join(sorted(allowed))}")
 
 
 def _identifier(value: object, label: str) -> None:
@@ -178,8 +235,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         data, cddl_rules = load_manifest(args.manifest)
-        args.output.parent.mkdir(parents=True, exist_ok=True)
         format = output_format(args.output)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         output = generate(data) if format == "ids" else generate_docs(data, format, cddl_rules)
         args.output.write_text(output, encoding="utf-8")
         if args.types_output:
@@ -190,7 +247,7 @@ def main() -> int:
             args.schema_output.write_text(
                 str((args.manifest.parent / data["schema"]).resolve()) + "\n", encoding="utf-8"
             )
-    except ValueError as exc:
+    except (ValueError, OSError, UnicodeError) as exc:
         print(f"mcumgr-gen: error: {exc}", file=sys.stderr)
         return 2
     return 0
