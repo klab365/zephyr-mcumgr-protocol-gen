@@ -46,6 +46,13 @@ jobs:
       - name: Build and test MCUmgr on native_sim
         run: mise run test-native-sim
         
+      - name: Smoke-test standalone generator
+        run: |
+          python -m compileall -q scripts tests
+          python scripts/mcumgr_gen.py examples/basic/protocol/protocol.yml \
+            --output "$RUNNER_TEMP/protocol_ids.h"
+          test -s "$RUNNER_TEMP/protocol_ids.h"
+
       - name: Run unit tests
         run: mise run test
 
