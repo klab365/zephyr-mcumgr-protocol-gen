@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/klab365/zephyr-mcumgr-protocol-gen/compare/v0.3.1...v1.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* The documented manifest format, generated identifier macros, and mcumgr_generate CMake function are now treated as stable public interfaces for the 1.0.x series; incompatible changes require a major release.
+
+### Features
+
+* establish stable 1.0.0 public API ([#9](https://github.com/klab365/zephyr-mcumgr-protocol-gen/issues/9)) ([a9702c8](https://github.com/klab365/zephyr-mcumgr-protocol-gen/commit/a9702c86e8fa395a481db51f05077abde11694b7))
+
 ## [0.3.1](https://github.com/klab365/zephyr-mcumgr-protocol-gen/compare/v0.3.0...v0.3.1) (2026-12-10)
 
 
