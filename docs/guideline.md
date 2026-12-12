@@ -24,11 +24,13 @@ mcumgr_generate(protocol/protocol.yml)
 
 The argument is relative to the application's source directory. During CMake configuration, the function:
 
-1. Validates the YAML manifest and referenced CDDL rules.
+1. Validates the YAML manifest and checks that referenced CDDL entry-point names exist.
 2. Generates a header containing MCUmgr group IDs, command IDs, and operation values.
-3. Calls Zcbor to generate payload types plus CDDL encoders and decoders.
+3. Calls Zcbor to parse the CDDL schema and generate payload types plus encoders and decoders.
 4. Generates Markdown and AsciiDoc protocol references.
 5. Adds generated sources and include directories to the `app` target.
+
+The Python generator's CDDL rule scan is deliberately limited: it recognizes rule definitions beginning on a line with a CDDL identifier followed by `=`. It verifies names and extracts their text for documentation; it does not validate CDDL grammar, references, or semantics. Zcbor is the authoritative CDDL parser during the full CMake generation flow. Standalone Python generation should therefore be treated as manifest/reference validation, not complete schema validation.
 
 By default, both documentation files are written to `${CMAKE_CURRENT_BINARY_DIR}/generated/docs/` using the manifest basename (`protocol.md` and `protocol.adoc`). To generate only one format at a specific path, use `DOCS_OUTPUT_FILE`; the `.md` or `.adoc` suffix selects the format:
 
