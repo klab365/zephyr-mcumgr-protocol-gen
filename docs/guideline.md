@@ -1,8 +1,27 @@
 # MCUmgr protocol definition and implementation guide
 
-This guide covers the complete flow: describing command IDs in YAML, defining CBOR payloads in CDDL, generating C code, and connecting generated code to Zephyr MCUmgr handlers.
+This guide covers the complete flow: describing command IDs in YAML, defining CBOR payloads in CDDL, generating C code, and connecting generated code to Zephyr MCUmgr handlers. For installation, module integration, and the project overview, see the [repository README](../README.md).
 
 The working example is in [`examples/basic/protocol/`](../examples/basic/protocol/) and its handler implementation is [`examples/basic/src/device_info.c`](../examples/basic/src/device_info.c).
+
+### In short
+
+1. Add group/command IDs and CDDL rule names to the YAML manifest.
+2. Define each request and response payload in the referenced CDDL file.
+3. Call `mcumgr_generate()` from the application's CMake file.
+4. Implement and register the MCUmgr handlers in application code.
+
+The generator creates IDs and payload codecs, but **does not** create handlers or business logic. Use the sections below for the details, or jump to [adding a command](#7-workflow-for-adding-a-command) and [troubleshooting](#6-troubleshooting).
+
+### On this page
+
+- [Inputs and generation flow](#1-input-files-and-generation-flow)
+- [YAML manifest](#2-yaml-manifest-syntax)
+- [CDDL payloads](#3-cddl-syntax-for-payloads)
+- [Implementing handlers](#4-implementing-and-registering-an-mcumgr-handler)
+- [Zephyr configuration](#5-zephyr-configuration)
+- [Troubleshooting](#6-troubleshooting)
+- [Adding a command](#7-workflow-for-adding-a-command)
 
 ## 1. Input files and generation flow
 
@@ -40,7 +59,15 @@ mcumgr_generate(protocol/protocol.yml DOCS_OUTPUT_FILE "docs/protocol.adoc")
 
 Relative `DOCS_OUTPUT_FILE` paths are resolved from the application source directory. The exports summarize protocol groups, command IDs, and SMP operations, and include the full CDDL definition for every request and response. This exposes the CBOR field keys and their types directly in the reference.
 
-Generated artifacts are under the app's build directory; do not edit or commit them. With this repository's example, run `mise run generate` to perform CMake configuration and generation without compiling the firmware. `zcbor` must be installed and available on `PATH`; the Python generator requires PyYAML.
+Generated artifacts are under the app's build directory; do not edit or commit them. For this repository's example, initialize/update the West workspace first (see [`examples/basic/README.md`](../examples/basic/README.md)), then run this from the repository root to configure Zephyr and generate code without compiling firmware:
+
+```sh
+cd examples
+python -m west build -b bbc_microbit_v2 basic -d basic/build -p auto --cmake-only
+cd ..
+```
+
+`zcbor` must be installed and available on `PATH`; the Python generator requires PyYAML. `mise run generate` is an optional shortcut for the same command, not a project requirement. Other applications should run their normal Zephyr CMake configuration/build; the `mcumgr_generate()` call performs generation as part of that configuration.
 
 The Python script can be run directly to validate a manifest and generate only the ID header:
 
@@ -366,7 +393,7 @@ Other options in [`examples/basic/prj.conf`](../examples/basic/prj.conf) configu
 - **Invalid manifest:** check YAML indentation, required fields, identifier spelling, ID ranges, duplicate IDs, and allowed `op` values.
 - **`zcbor` not found:** install Zcbor and ensure its executable is on `PATH` when CMake configures the application.
 - **Zcbor rejects the schema:** the Python generator checks that referenced rule names exist, but Zcbor parses the CDDL and enforces its own supported syntax and code-generation constraints. Check the CDDL and Zcbor version/output.
-- **Generated headers are missing or stale:** rerun CMake configuration (for the example, `mise run generate`) after editing the manifest or CDDL. Do not edit generated build artifacts directly.
+- **Generated headers are missing or stale:** rerun CMake configuration after editing the manifest or CDDL. For this repository's example, run `python -m west build -b bbc_microbit_v2 basic -d basic/build -p auto --cmake-only` from `examples/` (or use the optional `mise run generate` shortcut from the repository root). Do not edit generated build artifacts directly.
 - **Module or CMake function not found:** verify Zephyr can discover the module and that `find_package(Zephyr ...)` is called after the module is made available.
 - **Handler is not called:** check the group and command IDs, the SMP operation, handler array index/callback, registration, and relevant `CONFIG_*` options. Confirm the selected MCUmgr transport is enabled and running.
 
@@ -375,7 +402,7 @@ Other options in [`examples/basic/prj.conf`](../examples/basic/prj.conf) configu
 1. Choose an unused group ID and command ID.
 2. Define the request and response payload rules in CDDL.
 3. Add the command to YAML with the matching CDDL rule names and operation.
-4. Run `mise run generate` and resolve any YAML, CDDL, or Zcbor errors.
+4. Reconfigure the Zephyr application to generate code and resolve any YAML, CDDL, or Zcbor errors. For this repository's example, use the CMake-only West command above; `mise run generate` is an optional shortcut.
 5. Include the generated ID/codec headers and implement the handler.
 6. Register the handler and group, configure the required Zephyr features, and add/update client code and tests.
 7. Build and test the application. Generated code does not replace the handler, transport setup, or client implementation.
