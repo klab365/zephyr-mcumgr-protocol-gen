@@ -2,6 +2,8 @@
 
 A Zephyr module and small code generator for declaring custom MCUmgr/SMP protocol identifiers in YAML and keeping their request/response payload definitions in CDDL.
 
+This project generates protocol IDs and CDDL-based payload codecs; it does **not** implement your command handlers or application logic. For the end-to-end workflow—including manifest syntax, CDDL payloads, code generation, and handler implementation—see the [protocol definition and implementation guide](docs/guideline.md).
+
 ## Scope and stability
 
 The generator validates a manifest and its CDDL rule references, then emits a C header containing group IDs, command IDs, and SMP request opcodes (`read` = 0, `write` = 2). During Zephyr CMake configuration, Zcbor generates typed payload structs and CBOR encoders/decoders from the CDDL schema. The example implements and registers custom MCUmgr read and write handlers; command business logic is application code. SMP has no separate `write_read` request opcode.
@@ -83,23 +85,45 @@ python scripts/mcumgr_gen.py examples/basic/protocol/protocol.yml \
 
 The documentation exports list protocol groups, command IDs, and SMP operations, then include the full CDDL definition for every request and response. This makes the CBOR field keys and their types visible in the generated reference.
 
-## Example
+## Example and development
 
 `examples/basic` targets the BBC micro:bit v2 (`bbc_microbit_v2`, Nordic nRF52833). It registers group 66: command 0 reads firmware/uptime; command 1 updates an `enabled` flag. MCUmgr's framed UART transport uses the board's `uart0`. The CDDL schema generates the payload structs plus Zcbor CBOR encoders/decoders during CMake configuration.
 
+The example uses a West workspace whose dependencies live in `examples/_deps/`. With Python, West, CMake, Ninja, and a Zephyr SDK installed, initialize/update it from the repository root, then install the Python/Zcbor requirements:
+
 ```sh
-mise run west-update
-MCUMGR_UART_PORT=/dev/cu.usbmodem1302 mise run test-hil
+python -m pip install west
+cd examples
+python -m west init -l basic   # first time only
+python -m west update
+cd ..
+python -m pip install -r requirements-dev.txt
 ```
 
-`test-hil` builds and flashes the connected micro:bit v2, then exercises the custom group over SMP/UART. The HIL client uses `smpclient[serial]` for the SMP transport, framing, and CBOR handling; group 66's typed request/response models are project-specific. `mise run test-native-sim` builds and runs the same UART read/write checks on Zephyr `native_sim` (Linux only, no board required). `mise run test` runs unit tests; `mise run generate` generates the ID header and typed CDDL code during CMake configuration. West dependencies are kept in `examples/_deps/`.
-
-See [`examples/basic/README.md`](examples/basic/README.md) for building from an existing West workspace.
-
-## Tests
+Then configure and generate without compiling firmware. Run West from the workspace directory (`examples/`):
 
 ```sh
-mise run test
+cd examples
+python -m west build -b bbc_microbit_v2 basic -d basic/build -p auto --cmake-only
+cd ..
+```
+
+`mise` is optional: `mise run west-update`, `mise run generate`, and `mise run test` are convenience aliases for common development tasks. The module itself does not require `mise`; a consuming application uses its existing Zephyr/West setup and calls `mcumgr_generate()` from CMake.
+
+For HIL testing, install the development requirements and run pytest with a connected board:
+
+```sh
+python -m pip install -r requirements-dev.txt
+MCUMGR_HIL=1 MCUMGR_UART_PORT=/dev/ttyACM0 python -m pytest -s -v tests/test_mcumgr_hil.py
+```
+
+The test builds and flashes the connected micro:bit v2, then exercises the custom group over SMP/UART. See [`examples/basic/README.md`](examples/basic/README.md) for more example-specific build and test details, and [`docs/guideline.md`](docs/guideline.md) for the manifest, CDDL, and handler workflow.
+
+## Unit tests
+
+```sh
+python -m pip install -r requirements.txt
+python -m pytest -s -v tests
 ```
 
 ## License
